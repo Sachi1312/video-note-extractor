@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+    <title>Video Note Extractor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #0f0f0f;
+            color: #fff;
+            font-family: 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+
+        .container { width: 100%; max-width: 800px; }
+
+        h1 { font-size: 2rem; color: #a78bfa; margin-bottom: 8px; }
+        .subtitle { color: #666; margin-bottom: 32px; font-size: 0.95rem; }
+
+        /* ── Tabs ── */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            background: #1a1a1a;
+            padding: 4px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            width: fit-content;
+        }
+
+        .tab {
+            padding: 8px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            color: #666;
+            transition: all 0.2s;
+            border: none;
+            background: none;
+        }
+
+        .tab.active {
+            background: #a78bfa;
+            color: white;
+        }
+
+        /* ── Input Panels ── */
+        .panel { display: none; }
+        .panel.active { display: block; }
+
+        input[type="text"] {
+            width: 100%;
+            background: #1a1a1a;
+            border: 2px solid #333;
+            border-radius: 12px;
+            padding: 14px 16px;
+            color: #fff;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.3s;
+            margin-bottom: 12px;
+        }
+
+        input[type="text"]:focus { border-color: #a78bfa; }
+        input[type="text"]::placeholder { color: #444; }
+
+        /* ── Upload Box ── */
+        .upload-box {
+            border: 2px dashed #333;
+            border-radius: 16px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.3s;
+            margin-bottom: 12px;
+        }
+
+        .upload-box:hover { border-color: #a78bfa; }
+        .upload-box input { display: none; }
+        .upload-box p { color: #666; font-size: 0.9rem; }
+        .upload-box span { color: #a78bfa; font-weight: bold; }
+        .file-selected { color: #a78bfa; margin-top: 8px; font-size: 0.85rem; }
+
+        /* ── Button ── */
+        .btn {
+            width: 100%;
+            padding: 14px;
+            background: #a78bfa;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.3s;
+            margin-bottom: 32px;
+        }
+
+        .btn:hover { background: #7c3aed; }
+        .btn:disabled { background: #333; cursor: not-allowed; }
+
+        /* ── Loading ── */
+        #loading {
+            display: none;
+            text-align: center;
+            color: #666;
+            margin-bottom: 24px;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #333;
+            border-top-color: #a78bfa;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Results ── */
+        #results { display: none; }
+
+        .result-title {
+            font-size: 1.3rem;
+            color: #a78bfa;
+            margin-bottom: 24px;
+            font-weight: bold;
+        }
+
+        .card {
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 16px;
+        }
+
+        .card h3 {
+            font-size: 0.85rem;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 16px;
+        }
+
+        .card p {
+            color: #ccc;
+            line-height: 1.7;
+            font-size: 0.95rem;
+        }
+
+        .tag-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .tag {
+            background: #2a2a2a;
+            color: #a78bfa;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            border: 1px solid #333;
+        }
+
+        .point-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .point-item {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            color: #ccc;
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+
+        .point-dot {
+            width: 6px;
+            height: 6px;
+            background: #a78bfa;
+            border-radius: 50%;
+            flex-shrink: 0;
+            margin-top: 8px;
+        }
+
+        /* ── Segments ── */
+        .segment-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .segment-item {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            padding: 8px 0;
+            border-bottom: 1px solid #222;
+        }
+
+        .segment-item:last-child { border-bottom: none; }
+
+        .timestamp {
+            background: #2a2a2a;
+            color: #a78bfa;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            white-space: nowrap;
+            font-family: monospace;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .segment-text {
+            color: #bbb;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        /* ── Transcript ── */
+        .transcript-box {
+            background: #111;
+            border-radius: 8px;
+            padding: 16px;
+            color: #888;
+            font-size: 0.85rem;
+            line-height: 1.7;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Video Note Extractor ✦</h1>
+    <p class="subtitle">Drop a YouTube link or upload an audio/video file. Get timestamped notes and action items instantly.</p>
+
+    <!-- Tabs -->
+    <div class="tabs">
+        <button class="tab active" onclick="switchTab('url')">YouTube URL</button>
+        <button class="tab" onclick="switchTab('file')">Upload File</button>
+    </div>
+
+    <!-- YouTube URL Panel -->
+    <div class="panel active" id="urlPanel">
+        <input type="text" id="urlInput" placeholder="https://www.youtube.com/watch?v=...">
+        <button class="btn" onclick="processURL()">Extract Notes from YouTube</button>
+    </div>
+
+    <!-- File Upload Panel -->
+    <div class="panel" id="filePanel">
+        <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+            <input type="file" id="fileInput" accept="audio/*,video/*" onchange="fileSelected(event)">
+            <p>Click to upload audio or video file<br><span>MP3, MP4, WAV, M4A, WEBM supported</span></p>
+            <p class="file-selected" id="fileName"></p>
+        </div>
+        <button class="btn" id="fileBtn" onclick="processFile()" disabled>Extract Notes from File</button>
+    </div>
+
+    <!-- Loading -->
+    <div id="loading">
+        <span class="spinner"></span>
+        <span id="loadingText">Processing your video...</span>
+    </div>
+
+    <!-- Results -->
+    <div id="results">
+        <div class="result-title" id="resultTitle"></div>
+
+        <!-- Summary -->
+        <div class="card">
+            <h3>Summary</h3>
+            <p id="summary"></p>
+        </div>
+
+        <!-- Topics -->
+        <div class="card">
+            <h3>Topics Covered</h3>
+            <div class="tag-list" id="topics"></div>
+        </div>
+
+        <!-- Key Points -->
+        <div class="card">
+            <h3>Key Points</h3>
+            <div class="point-list" id="keyPoints"></div>
+        </div>
+
+        <!-- Action Items -->
+        <div class="card">
+            <h3>Action Items</h3>
+            <div class="point-list" id="actionItems"></div>
+        </div>
+
+        <!-- Timestamped Segments -->
+        <div class="card" id="segmentsCard">
+            <h3>Timestamped Transcript</h3>
+            <div class="segment-list" id="segments"></div>
+        </div>
+
+        <!-- Full Transcript -->
+        <div class="card">
+            <h3>Full Transcript</h3>
+            <div class="transcript-box" id="transcript"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function switchTab(tab) {
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+
+        if (tab === "url") {
+            document.querySelector(".tab:first-child").classList.add("active");
+            document.getElementById("urlPanel").classList.add("active");
+        } else {
+            document.querySelector(".tab:last-child").classList.add("active");
+            document.getElementById("filePanel").classList.add("active");
+        }
+    }
+
+    function fileSelected(event) {
+        const file = event.target.files[0];
+        if (file) {
+            document.getElementById("fileName").textContent = file.name;
+            document.getElementById("fileBtn").disabled = false;
+        }
+    }
+
+    function formatTime(seconds) {
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m}:${s.toString().padStart(2, "0")}`;
+    }
+
+    function showLoading(text) {
+        document.getElementById("loading").style.display = "block";
+        document.getElementById("results").style.display = "none";
+        document.getElementById("loadingText").textContent = text;
+    }
+
+    function displayResults(data) {
+        document.getElementById("loading").style.display = "none";
+        document.getElementById("results").style.display = "block";
+
+        const notes = data.notes;
+
+        document.getElementById("resultTitle").textContent = data.title;
+        document.getElementById("summary").textContent = notes.summary || "No summary available.";
+        document.getElementById("transcript").textContent = data.transcript;
+
+        // Topics
+        const topicsEl = document.getElementById("topics");
+        topicsEl.innerHTML = "";
+        (notes.topics_covered || []).forEach(topic => {
+            topicsEl.innerHTML += `<span class="tag">${topic}</span>`;
+        });
+
+        // Key Points
+        const keyEl = document.getElementById("keyPoints");
+        keyEl.innerHTML = "";
+        (notes.key_points || []).forEach(point => {
+            keyEl.innerHTML += `
+                <div class="point-item">
+                    <div class="point-dot"></div>
+                    <span>${point}</span>
+                </div>`;
+        });
+
+        // Action Items
+        const actionEl = document.getElementById("actionItems");
+        actionEl.innerHTML = "";
+        (notes.action_items || []).forEach(item => {
+            actionEl.innerHTML += `
+                <div class="point-item">
+                    <div class="point-dot"></div>
+                    <span>${item}</span>
+                </div>`;
+        });
+
+        // Segments
+        const segEl = document.getElementById("segments");
+        segEl.innerHTML = "";
+        if (data.segments && data.segments.length > 0) {
+            data.segments.forEach(seg => {
+                segEl.innerHTML += `
+                    <div class="segment-item">
+                        <span class="timestamp">${formatTime(seg.start)}</span>
+                        <span class="segment-text">${seg.text}</span>
+                    </div>`;
+            });
+        } else {
+            document.getElementById("segmentsCard").style.display = "none";
+        }
+    }
+
+    async function processURL() {
+        const url = document.getElementById("urlInput").value.trim();
+        if (!url) return alert("Please enter a YouTube URL!");
+
+        showLoading("Downloading and transcribing your video... this may take a minute");
+
+        try {
+            const response = await fetch("/process-url", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url })
+            });
+
+            const data = await response.json();
+            if (data.error) {
+                document.getElementById("loading").style.display = "none";
+                alert("Error: " + data.error);
+                return;
+            }
+            displayResults(data);
+        } catch (err) {
+            document.getElementById("loading").style.display = "none";
+            alert("Something went wrong. Please try again.");
+        }
+    }
+
+    async function processFile() {
+        const fileInput = document.getElementById("fileInput");
+        const file = fileInput.files[0];
+        if (!file) return alert("Please select a file!");
+
+        showLoading("Transcribing your file... this may take a moment");
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const response = await fetch("/process-file", {
+                method: "POST",
+                body: formData
+            });
+
+            const data = await response.json();
+            if (data.error) {
+                document.getElementById("loading").style.display = "none";
+                alert("Error: " + data.error);
+                return;
+            }
+            displayResults(data);
+        } catch (err) {
+            document.getElementById("loading").style.display = "none";
+            alert("Something went wrong. Please try again.");
+        }
+    }
+</script>
+</body>
+</html>
